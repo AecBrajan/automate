@@ -14,6 +14,17 @@
   * [FEATURE] New option 'defaultKey'. This calback allows to generate keys while loading.
 
 
+# umd branch
+  * build process creates /dist folder
+  * "bower install fancytree" delivers dist folder
+  * ??? (only) tagged releaseses contain /dist folder
+    http://stackoverflow.com/questions/19925288/how-do-you-figure-out-the-previous-tag-in-such-a-workfow
+    http://stackoverflow.com/questions/22621900/how-to-put-ignored-folder-into-release-archive-on-github
+  * ??? minified combined module has separate sections per extension for easy 
+    removal of unneeded code.
+  * ??? AMD support
+
+
 # 2.0.0-7 / 2014-03-09
   * [BREAKING CHANGE] node.isStatusNode() is now a function (was a property before).
     Added new property `node.statusNodeType`.
