@@ -1,4 +1,4 @@
-# contaminant
+# rattle
 [![GitHub version](https://badge.fury.io/gh/mar10%2Fcontaminant.svg)](https://github.com/mar10/contaminant/releases/latest)
 [![Build Status](https://travis-ci.com/mar10/contaminant.svg?branch=master)](https://travis-ci.com/github/mar10/contaminant)
 [![npm](https://img.shields.io/npm/dm/jquery.contaminant.svg)](https://www.npmjs.com/package/jquery.contaminant)
