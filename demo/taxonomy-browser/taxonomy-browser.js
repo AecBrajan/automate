@@ -12,6 +12,8 @@
 
 ;(function($, window, document, undefined) {
 
+/*globals console, Handlebars */
+
 "use strict";
 
 /*******************************************************************************
@@ -22,8 +24,8 @@ var taxonTree, searchResultTree,
 	timerMap = {},
 	tmplDetails, // = 
 	USER_AGENT = "Fancytree Taxonomy Browser/1.0",
-	ITIS_URL = "http://www.itis.gov/ITISWebService/jsonservice/",
-	glyph_opts = {
+	GBIF_URL = "http://api.gbif.org/v1/",
+	glyphOpts = {
 		map: {
 			doc: "glyphicon glyphicon-file",
 			docOpen: "glyphicon glyphicon-file",
@@ -69,6 +71,7 @@ function updateControls() {
  * Any pending action of this type is cancelled before.
  */
 function _delay(tag, ms, callback) {
+	/*jshint -W040:true */
 	var self = this;
 
 	tag = "" + (tag || "default");
@@ -91,41 +94,27 @@ function _delay(tag, ms, callback) {
  */
 function _callItis(cmd, data) {
 	return $.ajax({
-		url: ITIS_URL + cmd,
+		url: GBIF_URL + cmd,
 		data: $.extend({
-			jsonp: "itis_data"
 		}, data),
 		cache: true,
 		headers: { "Api-User-Agent": USER_AGENT },
-		jsonpCallback: "itis_data",
 		dataType: "jsonp"
 	});
 }
 
-/** 
- */
-// function countMatches(query) {
-// 	$("#tsnDetails").text("Loading TSN " + tsn + "...");
-// 	_callItis("getAnyMatchCount", {
-// 		srchKey: query
-// 	}).done(function(result){
-// 		console.log("updateTsnDetails", result);
-// 		$("#tsnDetails").html(tmplDetails(result));
-// 		updateControls();
-// 	});
-// }
-
 /**
  */
-function updateTsnDetails(tsn) {
+function updateTsnDetails(key) {
 	$("#tsnDetails").addClass("busy");
-	// $("#tsnDetails").text("Loading TSN " + tsn + "...");
-	$.bbq.pushState({tsn: tsn});
+	// $("#tsnDetails").text("Loading TSN " + key + "...");
+	$.bbq.pushState({key: key});
 
-	_callItis("getFullRecordFromTSN", {
-		tsn: tsn
+	_callItis("species/" + key, {
+		// key: key
 	}).done(function(result){
 		console.log("updateTsnDetails", result);
+		result._now = new Date().toString();
 		$("#tsnDetails")
 			.html(tmplDetails(result))
 			.removeClass("busy");
@@ -136,40 +125,51 @@ function updateTsnDetails(tsn) {
 
 /**
  */
-function updateBreadcrumb(tsn, loadTreeNodes) {
-	// var $ol = $("ol.breadcrumb").text("...");
-	var $ol = $("ol.breadcrumb").addClass("busy");
-	_callItis("getFullHierarchyFromTSN", {
-		tsn: tsn
-	}).done(function(result){
-		console.log("updateBreadcrumb", result);
-		// Convert to simpler format
-		var list = [];
+function updateBreadcrumb(key, loadTreeNodes) {
+
+	var $ol = $("ol.breadcrumb").addClass("busy"),
+		activeNode = taxonTree.getActiveNode();
+
+	if( activeNode && activeNode.key !== key ) {
+		activeNode.setActive(false); // deactivate, in case the new key is not found
+	}
+	$.when(
+		_callItis("species/" + key + "/parents"),
+		_callItis("species/" + key)
+	).done(function(parents, node){
+		// Both requests resolved (result format: [ data, statusText, jqXHR ])
+		var nodeList = parents[0],
+			keyList = [];
+
+		nodeList.push(node[0]);
+		// console.log("UB", nodeList);
+
 		// Display as <OL> list (for Bootstrap breadcrumbs)
 		$ol.empty().removeClass("busy");
-		$.each(result.hierarchyList, function(i, o){
-			if( o.parentTsn === tsn ) { return; } // skip direct children
-			list.push(o.tsn);
-			if( o.tsn === tsn ) {
+		$.each(nodeList, function(i, o){
+			var name = o.vernacularName || o.canonicalName;
+
+			keyList.push(o.key);
+			if( o.key === key ) {
 				$ol.append(
 					$("<li class='active'>").append(
 						$("<span>", {
-							text: o.taxonName, 
-							title: o.rankName
+							text: name,
+							title: o.rank
 						})));
 			} else {
 				$ol.append(
 					$("<li>").append(
 						$("<a>", {
-							href: "#tsn=" + o.tsn, 
-							text: o.taxonName, 
-							title: o.rankName
+							href: "#key=" + o.key,
+							text: name,
+							title: o.rank
 						})));
 			}
 		});
 		if( loadTreeNodes ) {
-			console.log("updateBreadcrumb - loadKeyPath", list);
-			taxonTree.loadKeyPath("/" + list.join("/"), function(node, status){
+			// console.log("updateBreadcrumb - loadKeyPath", keyList);
+			taxonTree.loadKeyPath("/" + keyList.join("/"), function(node, status){
 				// console.log("... updateBreadcrumb - loadKeyPath", status, node);
 				switch( status ) {
 				case "loaded":
@@ -194,15 +194,15 @@ function search(query) {
 	// but empty result sets).
 	// When debugging, make sure cross domain requests are allowed.
 	searchResultTree.reload({
-		url: ITIS_URL + "searchForAnyMatchPaged",
+		url: GBIF_URL + "species/search",
 		data: {
-			// jsonp: "itis_data",
-			srchKey: query,
-			pageSize: 10,
-			pageNum: 1,
-			ascend: false
+			q: query,
+			strict: "true",
+			// hl: true,
+			limit: 10,
+			offset: 0
 		},
-		cache: true,
+		cache: true
 		// jsonpCallback: "itis_data",
 		// dataType: "jsonp"
 	}).done(function(result){
@@ -224,21 +224,20 @@ $("#taxonTree").fancytree({
 	filter: {
 		mode: "hide"
 	},
-	glyph: glyph_opts,
+	glyph: glyphOpts,
 	activeVisible: true,
 	source: {
 		// We could use getKingdomNames, but that returns an individual JSON format.
-		// getHierarchyDownFromTSN?tsn=0 seems to work as well and allows 
+		// getHierarchyDownFromTSN?key=0 seems to work as well and allows 
 		// unified parsing in postProcess.
-		// url: ITIS_URL + "getKingdomNames",
-		url: ITIS_URL + "getHierarchyDownFromTSN",
+		// url: GBIF_URL + "getKingdomNames",
+		url: GBIF_URL + "species/search",
 		data: {
-			jsonp: "itis_data",
-			tsn: "0"
+			rank: "kingdom"
+			// key: "1,10"
 		},
-		cache: true,
-		jsonpCallback: "itis_data",
-		dataType: "jsonp"
+		cache: true
+		// dataType: "jsonp"
 	},
 	init: function(event, data) {
 		updateControls();
@@ -246,23 +245,25 @@ $("#taxonTree").fancytree({
 	},
 	lazyLoad: function(event, data) {
 		data.result = {
-			url: ITIS_URL + "getHierarchyDownFromTSN",
-			data: {
-				jsonp: "itis_data",
-				tsn: data.node.key
-			},
-			cache: true,
-			jsonpCallback: "itis_data",
-			dataType: "jsonp"
+			url: GBIF_URL + "species/" + data.node.key + "/children",
+			cache: true
+			// dataType: "jsonp"
 		};
 	},
 	postProcess: function(event, data) {
 		var response = data.response;
 
-		data.node.info(response);
-		data.result = $.map(response.hierarchyList, function(o){
-			return o && {title: o.taxonName, key: o.tsn, folder: true, lazy: true};
+		data.node.info("SPP", response);
+		data.result = $.map(response.results, function(o){
+			if( data.node.isRoot() && o.key !== o.nubKey ) {
+				return;
+			}
+			return o && {title: o.vernacularName || o.canonicalName, key: o.key, nubKey: o.nubKey, folder: true, lazy: true};
 		});
+		if( response.offset + response.limit < response.count ) {
+			data.result.push({title: "(" + (response.count - response.offset - response.limit) + " more)" });
+		}
+		data.node.info("SPPR", data);
 	},
 	activate: function(event, data) {
 		$("#tsnDetails").addClass("busy"); //text("...");
@@ -270,7 +271,7 @@ $("#taxonTree").fancytree({
 		_delay("showDetails", 1000, function(){
 			updateTsnDetails(data.node.key);
 			updateBreadcrumb(data.node.key);
-		})
+		});
 	}
 });
 
@@ -287,15 +288,18 @@ $("#searchResultTree").fancytree({
 		var response = data.response;
 
 		data.node.info("pp", response);
-		data.result = $.map(response.anyMatchList, function(o){
+		data.result = $.map(response.results, function(o){
 			if( !o ) { return; }
-			var res = { title: o.sciName, key: o.tsn, author: o.author, 
-						matchType: o.matchType };
-			res.commonNames = $.map(o.commonNameList.commonNames, function(o){
+			var res = { title: o.canonicalName, key: o.key, author: o.authorship,
+						matchType: o.nameType };
+			res.commonNames = $.map(o.vernacularNames, function(o){
 					return o && o.commonName ? {name: o.commonName, language: o.language} : undefined;
 				});
 			return res;
 		});
+		if( response.offset + response.limit < response.count ) {
+			data.result.push({title: "(" + (response.count - response.offset - response.limit) + " more)" });
+		}
 		// console.log("pp2", data.result)
 	},
 	renderColumns: function(event, data) {
@@ -314,7 +318,7 @@ $("#searchResultTree").fancytree({
 		_delay("activateNode", 1000, function(){
 			updateTsnDetails(data.node.key);
 			updateBreadcrumb(data.node.key);
-		})
+		});
 	}
 });
 
@@ -326,10 +330,10 @@ searchResultTree = $.ui.fancytree.getTree("#searchResultTree");
 // Bind a callback that executes when document.location.hash changes.
 // (This code uses bbq: https://github.com/cowboy/jquery-bbq)
 $(window).bind( "hashchange", function(e) {
-	var tsn = $.bbq.getState( "tsn" );
-	console.log("bbq tsn", tsn);
-	if( tsn ) {
-		updateBreadcrumb(tsn, true);
+	var key = $.bbq.getState( "key" );
+	console.log("bbq key", key);
+	if( key ) {
+		updateBreadcrumb(key, true);
 	}
 }); // don't trigger now, since we need the the taxonTree root nodes to be loaded first
 
