@@ -19,34 +19,17 @@
 	<!-- End_Exclude -->
 
 <style type="text/css">
-/*
-[aria-activedescendant]{
-	outline: 1px dotted red;
-}
-*/
-ul.fancytree-focused{
-	border: 1px solid blue;
-}
-ul.ui-fancytree:focus{
-	border-width: 3px;
-}
-span.fancytree-focused{
-	border: 1px solid green;
-}
-
 </style>
 
 	<!-- Add code to initialize the tree when the document is loaded: -->
 <script type="text/javascript">
 	$(function(){
 		$("#tree").fancytree({
-			aria: true,
 			checkbox: true,
 			selectMode: 2,
-//			tabbable: false,
-			nolink: true,
 			source: [
-				{title: "Item 1 with embedded html: <input type='input' name='node1info'>", key: "node1"},
+//                {title: "Item 1 with embedded html: <input type='input' name='node1info'>", key: "node1"},
+	            {title: "Item 1", key: "node1"},
 				{title: "Folder 2", folder: true, expanded: true, key: "node2",
 					children: [
 						{title: "Sub-item 2.1", key: "node2.1"},
@@ -57,11 +40,8 @@ span.fancytree-focused{
 			]
 		});
 		$("#tree2").fancytree({
-			aria: true,
 			checkbox: false,
 			selectMode: 3,
-//          tabbable: false,
-			nolink: true,
 			source: [
 				{title: "Item 1", key: "node1"},
 				{title: "Folder 2", folder: true, key: "node2",
