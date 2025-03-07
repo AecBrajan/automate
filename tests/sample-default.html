@@ -59,8 +59,10 @@
 				$(".sampletree").dynatree();
 			});
 			$("button#expand").click(function(e){
-				tree.getNodeByKey("id3").expand().always(function(dfd){
-					alert("expanded " + dfd.state());
+				tree.getNodeByKey("id3").expand().done(function(){
+					alert("expanded " + this);
+				}).fail(function(errMsg){
+					alert("failed to expand " + this + ": " + errMsg);
 				});
 			});
 		});
